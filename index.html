@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Goalie Advanced Shot Tracker</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f5f7fb;
+      margin: 0;
+      padding: 24px;
+    }
+    h1 { margin-bottom: 8px; }
+    p { margin-top: 0; }
+
+    .periods button {
+      border: 1px solid #ccc;
+      padding: 6px 12px;
+      margin-right: 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      background: white;
+    }
+    .periods button.active {
+      background: #2563eb;
+      color: white;
+      border-color: #2563eb;
+    }
+
+    .layout {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      margin-top: 24px;
+    }
+    .card {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      flex: 1 1 280px;
+      box-sizing: border-box;
+    }
+    .card h3 { margin-top: 0; }
+
+    /* Net grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 3px solid #2563eb;
+      max-width: 260px;
+      margin: 0 auto;
+    }
+    .grid div {
+      border: 2px solid #ef4444;
+      padding: 18px 6px;
+      text-align: center;
+      font-size: 13px;
+      cursor: pointer;
+      background: #e5f0ff;
+      user-select: none;
+    }
+    .grid div.selected {
+      background: #2563eb;
+      color: white;
+    }
+
+    /* Shot origin */
+    .origin {
+      height: 260px;
+      border-radius: 8px;
+      border: 2px dashed #9ca3af;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: crosshair;
+      background: white;
+      overflow: hidden;
+    }
+    .origin::before {
+      content: "Click to set shot origin";
+      color: #6b7280;
+      font-size: 14px;
+    }
+    .origin-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #2563eb;
+      position: absolute;
+      transform: translate(-50%, -50%);
+    }
+
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .controls button {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .controls button.save {
+      background: #22c55e;
+      color: white;
+    }
+    .controls button.goal {
+      background: #ef4444;
+      color: white;
+    }
+    .controls button.clear {
+      background: #e5e7eb;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 12px;
+    }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 4px 6px;
+      text-align: center;
+    }
+    tfoot td {
+      font-weight: 600;
+    }
+
+    /* Goal modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.show {
+      display: flex;
+    }
+    .modal {
+      background: #0f172a;
+      color: white;
+      border-radius: 12px;
+      padding: 16px 20px 12px;
+      max-width: 380px;
+      width: 100%;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      box-sizing: border-box;
+    }
+    .modal h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+    .modal small {
+      color: #9ca3af;
+    }
+    .modal-list {
+      margin-top: 12px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .modal-item {
+      background: #111827;
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .modal-item input {
+      width: 16px;
+      height: 16px;
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn-secondary {
+      background: #374151;
+      color: white;
+    }
+    .btn-primary {
+      background: #2563eb;
+      color: white;
+    }
+
+    /* Bottom layout */
+    .bottom-layout {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      margin-top: 24px;
+    }
+
+    /* Shot map canvas wrapper */
+    .shotmap-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #shotMap {
+      border-radius: 8px;
+      border: 2px solid #9ca3af;
+      background: white;
+      max-width: 100%;
+    }
+    .legend {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #4b5563;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      margin-right: 12px;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-right: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Advanced Shot Tracking</h1>
+  <p>Select net zone, click where the shot came from, then record SAVE or GOAL.</p>
+
+  <!-- Period selection -->
+  <div class="periods">
+    <strong>Period:</strong>
+    <button data-period="1" class="active">1</button>
+    <button data-period="2">2</button>
+    <button data-period="3">3</button>
+    <button data-period="OT">OT</button>
+  </div>
+
+  <!-- Top layout: net + origin -->
+  <div class="layout">
+    <!-- Net zones -->
+    <div class="card">
+      <h3>Net Zone (9-Zone)</h3>
+      <div class="grid" id="netGrid">
+        <div data-zone="High Glove">HIGH<br>GLOVE</div>
+        <div data-zone="High Center">HIGH<br>CENTER</div>
+        <div data-zone="High Blocker">HIGH<br>BLOCKER</div>
+
+        <div data-zone="Mid Glove">MID<br>GLOVE</div>
+        <div data-zone="Center">CENTER</div>
+        <div data-zone="Mid Blocker">MID<br>BLOCKER</div>
+
+        <div data-zone="Low Glove">LOW<br>GLOVE</div>
+        <div data-zone="Five Hole">FIVE<br>HOLE</div>
+        <div data-zone="Low Blocker">LOW<br>BLOCKER</div>
+      </div>
+    </div>
+
+    <!-- Shot origin + controls -->
+    <div class="card">
+      <h3>Shot Origin</h3>
+      <div class="origin" id="originArea"></div>
+      <div class="controls">
+        <button class="save" id="btnSave">Record SAVE</button>
+        <button class="goal" id="btnGoal">Record GOAL</button>
+        <button class="clear" id="btnClear">Clear Selection</button>
+      </div>
+      <small id="status"></small>
+    </div>
+  </div>
+
+  <!-- Shots table -->
+  <div class="card" style="margin-top:24px;">
+    <h3>Shots This Game</h3>
+    <table id="shotsTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Period</th>
+          <th>Result</th>
+          <th>Net Zone</th>
+          <th>Origin X</th>
+          <th>Origin Y</th>
+          <th>Characteristics</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">Totals</td>
+          <td id="totalsCell" colspan="4"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <!-- Bottom summary + shot map -->
+  <div class="bottom-layout">
+    <div class="card">
+      <h3>Goal Characteristics Summary</h3>
+      <table>
+        <tbody id="charSummaryBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Shot Map & Play Overview</h3>
+      <div class="shotmap-wrapper">
+        <canvas id="shotMap" width="420" height="260"></canvas>
+        <div class="legend">
+          <span><span class="legend-dot" style="background:#2563eb;"></span>Save</span>
+          <span><span class="legend-dot" style="background:#ef4444;"></span>Goal</span>
+        </div>
+      </div>
+      <small style="display:block;margin-top:8px;color:#6b7280;">
+        Each dot shows where a shot originated. Use this to see where teams are set up most of the time.
+      </small>
+    </div>
+  </div>
+
+  <!-- Goal characteristics modal -->
+  <div class="modal-backdrop" id="goalModalBackdrop">
+    <div class="modal">
+      <h2>Goal Characteristics</h2>
+      <small id="goalModalSubtitle"></small>
+
+      <div class="modal-list" id="goalCharList">
+        <!-- items filled by JS -->
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btnCancelGoal">Cancel</button>
+        <button class="btn btn-primary" id="btnLogGoal">Log Goal</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Period handling
+    const periods = document.querySelectorAll(".periods button");
+    let currentPeriod = "1";
+
+    periods.forEach(btn => {
+      btn.addEventListener("click", () => {
+        periods.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentPeriod = btn.dataset.period;
+        updateStatus();
+      });
+    });
+
+    // Net zones
+    const netGrid = document.getElementById("netGrid");
+    let selectedZone = null;
+
+    netGrid.addEventListener("click", e => {
+      if (!e.target.dataset.zone) return;
+      document.querySelectorAll("#netGrid div").forEach(d => d.classList.remove("selected"));
+      e.target.classList.add("selected");
+      selectedZone = e.target.dataset.zone;
+      updateStatus();
+    });
+
+    // Shot origin
+    const originArea = document.getElementById("originArea");
+    let origin = null;
+    let originDot = null;
+
+    originArea.addEventListener("click", e => {
+      const rect = originArea.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      origin = { x, y };
+
+      if (!originDot) {
+        originDot = document.createElement("div");
+        originDot.className = "origin-dot";
+        originArea.appendChild(originDot);
+      }
+      originDot.style.left = `${x * 100}%`;
+      originDot.style.top = `${y * 100}%`;
+      updateStatus();
+    });
+
+    // Shots storage
+    const shots = [];
+    const tbody = document.querySelector("#shotsTable tbody");
+    const totalsCell = document.getElementById("totalsCell");
+    const status = document.getElementById("status");
+
+    function updateStatus() {
+      status.textContent =
+        `Selected period: ${currentPeriod}` +
+        (selectedZone ? ` | Net zone: ${selectedZone}` : "") +
+        (origin ? ` | Origin: (${origin.x.toFixed(2)}, ${origin.y.toFixed(2)})` : "");
+    }
+
+    function updateTotals() {
+      const saves = shots.filter(s => s.result === "SAVE").length;
+      const goals = shots.filter(s => s.result === "GOAL").length;
+      const totalShots = saves + goals;
+      const svPct = totalShots ? (saves / totalShots * 100).toFixed(1) : "0.0";
+      totalsCell.textContent =
+        `Saves: ${saves} | Goals: ${goals} | Shots: ${totalShots} | Save %: ${svPct}`;
+    }
+
+    // Goal characteristics config
+    const goalCharacteristics = [
+      { key: "powerPlay", label: "Power Play" },
+      { key: "shortHanded", label: "Short Handed" },
+      { key: "breakaway", label: "Breakaway" },
+      { key: "deke", label: "Deke" },
+      { key: "backhand", label: "Back Hand" },
+      { key: "tip", label: "Tip/Deflection" },
+      { key: "straight", label: "Straight Shot" },
+      { key: "backdoor", label: "Backdoor" }
+    ];
+
+    // Build goal modal checkbox list
+    const goalCharList = document.getElementById("goalCharList");
+    goalCharacteristics.forEach(ch => {
+      const item = document.createElement("div");
+      item.className = "modal-item";
+      item.innerHTML = `
+        <input type="checkbox" data-char="${ch.key}" />
+        <span>${ch.label}</span>
+      `;
+      goalCharList.appendChild(item);
+    });
+
+    const goalModalBackdrop = document.getElementById("goalModalBackdrop");
+    const goalModalSubtitle = document.getElementById("goalModalSubtitle");
+    let pendingGoalShotBase = null; // store info before choosing characteristics
+
+    function openGoalModal(baseInfo) {
+      pendingGoalShotBase = baseInfo;
+      // Clear previous selections
+      goalCharList.querySelectorAll("input[type='checkbox']").forEach(cb => cb.checked = false);
+      goalModalSubtitle.textContent =
+        `Period ${baseInfo.period} | ${baseInfo.zone} | Origin: (${baseInfo.originX.toFixed(2)}, ${baseInfo.originY.toFixed(2)})`;
+      goalModalBackdrop.classList.add("show");
+    }
+
+    function closeGoalModal() {
+      goalModalBackdrop.classList.remove("show");
+      pendingGoalShotBase = null;
+    }
+
+    // Add shot to table + arrays
+    function addShot(result, characteristics = []) {
+      if (!selectedZone || !origin) {
+        alert("Pick a net zone and shot origin first.");
+        return;
+      }
+
+      const shot = {
+        period: currentPeriod,
+        result,
+        zone: selectedZone,
+        originX: origin.x,
+        originY: origin.y,
+        characteristics
+      };
+      shots.push(shot);
+
+      const row = document.createElement("tr");
+      const charText = characteristics
+        .map(key => goalCharacteristics.find(c => c.key === key)?.label || key)
+        .join(", ");
+
+      row.innerHTML = `
+        <td>${shots.length}</td>
+        <td>${shot.period}</td>
+        <td>${shot.result}</td>
+        <td>${shot.zone}</td>
+        <td>${shot.originX.toFixed(2)}</td>
+        <td>${shot.originY.toFixed(2)}</td>
+        <td>${charText}</td>
+      `;
+      tbody.appendChild(row);
+
+      updateTotals();
+      updateCharSummary();
+      drawShotMap();
+    }
+
+    // Goal characteristics summary
+    const charSummaryBody = document.getElementById("charSummaryBody");
+    function updateCharSummary() {
+      const counts = {};
+      goalCharacteristics.forEach(ch => counts[ch.key] = 0);
+
+      shots.forEach(s => {
+        if (s.result !== "GOAL") return;
+        s.characteristics.forEach(key => {
+          if (counts[key] != null) counts[key] += 1;
+        });
+      });
+
+      charSummaryBody.innerHTML = "";
+      goalCharacteristics.forEach(ch => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td style="text-align:left;">${ch.label}</td>
+          <td>${counts[ch.key]}</td>
+        `;
+        charSummaryBody.appendChild(row);
+      });
+    }
+
+    // Shot map drawing
+    const shotMapCanvas = document.getElementById("shotMap");
+    const ctx = shotMapCanvas.getContext("2d");
+
+    function drawShotMap() {
+      const w = shotMapCanvas.width;
+      const h = shotMapCanvas.height;
+
+      // Clear
+      ctx.clearRect(0, 0, w, h);
+
+      // Rink / zone background
+      ctx.fillStyle = "#f9fafb";
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#9ca3af";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+
+      // Center line
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 10);
+      ctx.lineTo(w / 2, h - 10);
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw shots
+      shots.forEach(shot => {
+        const x = 10 + shot.originX * (w - 20);
+        const y = 10 + shot.originY * (h - 20);
+
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = shot.result === "GOAL" ? "#ef4444" : "#2563eb";
+        ctx.fill();
+      });
+    }
+
+    // Buttons
+    document.getElementById("btnSave").addEventListener("click", () => {
+      if (!selectedZone || !origin) {
+        alert("Pick a net zone and shot origin first.");
+        return;
+      }
+      addShot("SAVE");
+    });
+
+    document.getElementById("btnGoal").addEventListener("click", () => {
+      if (!selectedZone || !origin) {
+        alert("Pick a net zone and shot origin first.");
+        return;
+      }
+      // Store base info and open characteristics modal
+      openGoalModal({
+        period: currentPeriod,
+        zone: selectedZone,
+        originX: origin.x,
+        originY: origin.y
+      });
+    });
+
+    document.getElementById("btnClear").addEventListener("click", () => {
+      selectedZone = null;
+      origin = null;
+      document.querySelectorAll("#netGrid div").forEach(d => d.classList.remove("selected"));
+      if (originDot) originDot.remove();
+      originDot = null;
+      status.textContent = "";
+    });
+
+    // Modal buttons
+    document.getElementById("btnCancelGoal").addEventListener("click", () => {
+      closeGoalModal();
+    });
+
+    document.getElementById("btnLogGoal").addEventListener("click", () => {
+      if (!pendingGoalShotBase) return;
+      const selectedChars = Array.from(
+        goalCharList.querySelectorAll("input[type='checkbox']:checked")
+      ).map(cb => cb.dataset.char);
+
+      // Temporarily set period/zone/origin from pending base then commit
+      currentPeriod = pendingGoalShotBase.period;
+      selectedZone = pendingGoalShotBase.zone;
+      origin = { x: pendingGoalShotBase.originX, y: pendingGoalShotBase.originY };
+
+      addShot("GOAL", selectedChars);
+      closeGoalModal();
+    });
+
+    // Init
+    updateTotals();
+    updateCharSummary();
+    drawShotMap();
+  </script>
+</body>
+</html>
+
